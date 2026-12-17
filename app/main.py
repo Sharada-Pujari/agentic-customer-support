@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app import __version__
-from app.api.routes import admin, approvals, auth, chat, health, orders, tickets
+from app.api.routes import admin, agent, approvals, auth, chat, health, orders, tickets
 from app.config import get_settings
 from app.errors import ConfigurationError
 
@@ -30,6 +30,7 @@ def create_app() -> FastAPI:
     app.include_router(orders.router)
     app.include_router(approvals.router)
     app.include_router(tickets.router)
+    app.include_router(agent.router)
     app.include_router(admin.router)
 
     @app.get("/")

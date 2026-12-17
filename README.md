@@ -116,6 +116,12 @@ docker compose up --build
 
 The API container runs the Alembic migration, seeds the demo customers, and ingests the policy documents. Set `CHECKPOINTER_BACKEND=postgres` in Compose so an approval can resume after a restart. The Compose file does that.
 
+### Free hosting
+
+`render.yaml` is a Render Blueprint for the free web service (512 MB, no card). It runs `python -m app.serve`, which starts the API on port 8000 and Streamlit on the host port. The demo uses the scripted model, local embeddings, and SQLite, so it does not need an OpenAI key.
+
+The free instance sleeps after 15 minutes without a visit and wakes in about a minute. Its disk is wiped when it sleeps, and the next start seeds the demo data again. Sign-in is the shared demo password.
+
 ### Local API without Docker
 
 SQLite is what the tests use. PostgreSQL is the deployment database.
@@ -148,11 +154,14 @@ python -m app.entrypoint
 
 Password for every demo account: `DemoPass!123`
 
-| Customer | Email | Role |
-| --- | --- | --- |
-| Maya Chen | maya.chen@northstar-goods.example | Customer |
-| Luis Ortega | luis.ortega@northstar-goods.example | Customer |
-| Priya Nair | priya.nair@northstar-goods.example | Customer and admin |
+| Person | Email | Role | Workspace |
+| --- | --- | --- | --- |
+| Maya Chen | maya.chen@northstar-goods.example | Customer | Own orders, chat, tickets, and approvals |
+| Luis Ortega | luis.ortega@northstar-goods.example | Customer | Same workspace, only Luis's orders |
+| Aisha Rahman | aisha.rahman@northstar-goods.example | Support agent | Assigned and open unassigned tickets |
+| Priya Nair | priya.nair@northstar-goods.example | Admin | Accounts, tickets, policies, and agent logs |
+
+Signing in opens that role's workspace. A support agent or admin cannot approve a customer's refund or cancellation. Customers cannot open another customer's orders or tickets.
 
 Maya's useful orders: `ORD-1001` delivered and refundable, `ORD-1002` placed and cancellable, `ORD-1003` shipped, `ORD-1004` outside the refund window, `ORD-1005` already cancelled. Luis owns `ORD-2001` and `ORD-2002`. Maya cannot read Luis's orders.
 

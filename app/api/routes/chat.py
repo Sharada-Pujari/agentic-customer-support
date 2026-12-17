@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_customer, get_db
+from app.api.deps import get_db, require_customer
 from app.db.models import Customer
 from app.errors import ConfigurationError
 from app.graph.builder import get_graph
@@ -18,7 +18,7 @@ def _graph(request_graph=None):
 @router.post("/chat")
 def chat(
     body: ChatRequest,
-    customer: Customer = Depends(get_current_customer),
+    customer: Customer = Depends(require_customer),
     session: Session = Depends(get_db),
 ) -> dict:
     try:
@@ -37,7 +37,7 @@ def chat(
 
 @router.get("/conversations")
 def conversations(
-    customer: Customer = Depends(get_current_customer),
+    customer: Customer = Depends(require_customer),
     session: Session = Depends(get_db),
 ) -> dict:
     return {"conversations": list_conversations(session, customer)}
@@ -46,7 +46,7 @@ def conversations(
 @router.get("/conversations/{conversation_id}")
 def conversation_detail(
     conversation_id: str,
-    customer: Customer = Depends(get_current_customer),
+    customer: Customer = Depends(require_customer),
     session: Session = Depends(get_db),
 ) -> dict:
     messages = list_messages(session, customer, conversation_id)

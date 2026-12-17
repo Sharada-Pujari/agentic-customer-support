@@ -32,7 +32,22 @@ def get_current_customer(
     return customer
 
 
+def require_role(*roles: str):
+    def checker(customer: Customer = Depends(get_current_customer)) -> Customer:
+        if customer.role not in roles:
+            raise HTTPException(status_code=403, detail="You do not have access to this.")
+        return customer
+
+    return checker
+
+
+def require_customer(customer: Customer = Depends(get_current_customer)) -> Customer:
+    if customer.role != "customer":
+        raise HTTPException(status_code=403, detail="This action is available to customers only.")
+    return customer
+
+
 def require_admin(customer: Customer = Depends(get_current_customer)) -> Customer:
-    if not customer.is_admin:
+    if customer.role != "admin":
         raise HTTPException(status_code=403, detail="An administrator account is required.")
     return customer

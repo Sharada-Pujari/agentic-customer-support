@@ -24,9 +24,12 @@ def test_migration_creates_the_support_tables(tmp_path, monkeypatch):
         "agent_execution_logs",
         "workflow_events",
         "auth_sessions",
+        "ticket_notes",
     }
     assert expected <= names
     refund_columns = {column["name"] for column in inspect(get_engine()).get_columns("refunds")}
     assert "idempotency_key" in refund_columns
+    customer_columns = {column["name"] for column in inspect(get_engine()).get_columns("customers")}
+    assert {"role", "is_active"} <= customer_columns
     reset_database_state()
     reset_settings()

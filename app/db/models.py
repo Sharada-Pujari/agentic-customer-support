@@ -9,7 +9,7 @@ key. The language model never receives a query that can bypass the filter.
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, true as sql_true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import JSON
 
@@ -29,7 +29,10 @@ class Customer(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     full_name: Mapped[str] = mapped_column(String(120))
     password_hash: Mapped[str] = mapped_column(String(255))
+    # role is the authorization source. is_admin mirrors role == admin for older checks.
+    role: Mapped[str] = mapped_column(String(32), default="customer", server_default="'customer'", index=True)
     is_admin: Mapped[bool] = mapped_column(default=False)
+    is_active: Mapped[bool] = mapped_column(default=True, server_default=sql_true())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     orders: Mapped[list["Order"]] = relationship(back_populates="customer")
@@ -101,8 +104,24 @@ class SupportTicket(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"), index=True)
     conversation_id: Mapped[str | None] = mapped_column(ForeignKey("conversations.id"), nullable=True)
+    assignee_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id"), nullable=True, index=True)
+    order_code: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    subject: Mapped[str] = mapped_column(String(160), default="Support request", server_default="'Support request'")
     body: Mapped[str] = mapped_column(Text)
+    priority: Mapped[str] = mapped_column(String(16), default="normal", server_default="'normal'")
     status: Mapped[str] = mapped_column(String(32), default="open", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class TicketNote(Base):
+    """An internal note. Customers never receive these rows."""
+
+    __tablename__ = "ticket_notes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("support_tickets.id"), index=True)
+    author_id: Mapped[int] = mapped_column(ForeignKey("customers.id"), index=True)
+    body: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_customer, get_db
+from app.api.deps import get_db, require_customer
 from app.db.models import Customer
 from app.services.support import get_customer_orders, get_order_details
 
@@ -18,7 +18,7 @@ def _raise_for_lookup(result: dict) -> dict:
 
 @router.get("")
 def list_orders(
-    customer: Customer = Depends(get_current_customer),
+    customer: Customer = Depends(require_customer),
     session: Session = Depends(get_db),
 ) -> dict:
     result = get_customer_orders(session, customer.id)
@@ -28,7 +28,7 @@ def list_orders(
 @router.get("/{order_id}")
 def order_detail(
     order_id: str,
-    customer: Customer = Depends(get_current_customer),
+    customer: Customer = Depends(require_customer),
     session: Session = Depends(get_db),
 ) -> dict:
     result = get_order_details(session, order_id, customer.id)

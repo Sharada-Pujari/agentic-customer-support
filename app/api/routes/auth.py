@@ -28,7 +28,7 @@ def login(body: LoginRequest, session: Session = Depends(get_db)) -> dict:
     if not valid_email(email):
         raise HTTPException(status_code=422, detail="Enter a valid email address.")
     customer = session.scalar(select(Customer).where(Customer.email == email))
-    if customer is None or not verify_password(body.password, customer.password_hash):
+    if customer is None or not customer.is_active or not verify_password(body.password, customer.password_hash):
         raise HTTPException(status_code=401, detail="The email or password is incorrect.")
     token = create_session(session, customer)
     session.commit()

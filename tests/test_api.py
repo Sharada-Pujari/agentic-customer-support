@@ -15,6 +15,7 @@ def test_health_and_login(client):
     token = login(client)
     me = client.get("/api/auth/me", headers=auth(token))
     assert me.json()["customer"]["full_name"] == "Maya Chen"
+    assert me.json()["customer"]["role"] == "customer"
 
 
 def test_chat_order_and_approval_endpoints(client, db):

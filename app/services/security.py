@@ -76,6 +76,16 @@ def create_session(session: Session, customer: Customer) -> str:
     return raw
 
 
+ROLES = ("customer", "support_agent", "admin")
+
+
+def apply_role(customer: Customer, role: str) -> None:
+    if role not in ROLES:
+        raise ValueError(role)
+    customer.role = role
+    customer.is_admin = role == "admin"
+
+
 def authenticate_token(session: Session, raw_token: str) -> Customer | None:
     if not raw_token:
         return None
@@ -86,13 +96,19 @@ def authenticate_token(session: Session, raw_token: str) -> Customer | None:
     expires = ensure_utc(record.expires_at)
     if expires is None or expires < utcnow():
         return None
-    return session.get(Customer, record.customer_id)
+    customer = session.get(Customer, record.customer_id)
+    if customer is None or not customer.is_active:
+        return None
+    return customer
 
 
 def public_customer(customer: Customer) -> dict:
+    role = customer.role if customer.role in ROLES else "customer"
     return {
         "id": customer.id,
         "email": customer.email,
         "full_name": customer.full_name,
-        "is_admin": bool(customer.is_admin),
+        "role": role,
+        "is_active": bool(customer.is_active),
+        "is_admin": role == "admin",
     }

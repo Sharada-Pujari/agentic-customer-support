@@ -315,9 +315,20 @@ def create_support_ticket(
     body = clean_text(query or "", limit=4000)
     if len(body) < 3:
         return failure("invalid_input", "A ticket needs a short description.")
+    subject = clean_text(body.splitlines()[0], limit=120) or "Support request"
+    order_code = None
+    match = re.search(r"ORD-\d{4}", body.upper())
+    if match:
+        owned = session.scalar(
+            select(Order).where(Order.order_code == match.group(0), Order.customer_id == customer.id)
+        )
+        if owned is not None:
+            order_code = owned.order_code
     ticket = SupportTicket(
         customer_id=customer.id,
         conversation_id=conversation_id,
+        order_code=order_code,
+        subject=subject,
         body=body,
         status="open",
         created_at=utcnow(),

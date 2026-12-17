@@ -1,0 +1,33 @@
+# Free Render web service. plan: free is required; omitting it selects a paid instance.
+services:
+  - type: web
+    name: northstar-support
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m app.serve
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: LLM_BACKEND
+        value: scripted
+      - key: EMBEDDING_BACKEND
+        value: local
+      - key: DATABASE_URL
+        value: sqlite+pysqlite:///./data/demo.db
+      - key: CHECKPOINTER_BACKEND
+        value: sqlite
+      - key: CHECKPOINT_SQLITE_PATH
+        value: ./data/checkpoints.sqlite
+      - key: CHROMA_PERSIST_DIR
+        value: ./data/chroma
+      - key: API_BASE_URL
+        value: http://127.0.0.1:8000
+      - key: INGEST_ON_STARTUP
+        value: "true"
+      - key: PASSWORD_ITERATIONS
+        value: "10000"
+      - key: APP_SECRET
+        generateValue: true
