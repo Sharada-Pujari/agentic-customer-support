@@ -32,6 +32,8 @@ def test_chat_order_and_approval_endpoints(client, db):
     approved = client.post(f"/api/approvals/{pending['id']}/approve", headers=auth(token))
     assert approved.status_code == 200, approved.text
     assert approved.json()["action_result"]["executed"] is True
+    assert approved.json()["order"]["order_id"] == "ORD-1001"
+    assert approved.json()["order"]["status"] == "refund_requested"
     order = db.scalar(select(Order).where(Order.order_code == "ORD-1001"))
     db.refresh(order)
     assert order.status == "refund_requested"

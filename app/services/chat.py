@@ -12,7 +12,7 @@ from app.graph.workflow import new_turn_input
 from app.services.audit import record_workflow_event
 from app.services.grounding import build_verified_summary, derive_outcome
 from app.services.security import clean_text, utcnow
-from app.services.support import apply_approval_decision, get_pending_action
+from app.services.support import apply_approval_decision, get_order_details, get_pending_action
 
 
 def thread_config(conversation_id: str) -> dict:
@@ -225,7 +225,7 @@ def resolve_approval(session: Session, customer: Customer, action_id: int, decis
         sources=sources,
         action_result=action_result,
         intent=intent,
-        order=None,
+        order=_order_after_decision(session, customer.id, action_result, values),
     )
 
 
@@ -281,6 +281,20 @@ def _latest_pending(session: Session, conversation_id: str, customer_id: int) ->
         "status": row.status,
         "idempotency_key": row.idempotency_key,
     }
+
+
+def _order_after_decision(session: Session, customer_id: int, action_result: dict | None, values: dict) -> dict | None:
+    """Read the order again so the screen shows the status after the decision."""
+    order_id = (action_result or {}).get("order_id")
+    if not order_id:
+        card = _order_card(values)
+        order_id = (card or {}).get("order_id")
+    if not order_id:
+        return _order_card(values)
+    current = get_order_details(session, order_id, customer_id)
+    if current.get("ok"):
+        return current["data"]
+    return _order_card(values)
 
 
 def _order_card(values: dict) -> dict | None:

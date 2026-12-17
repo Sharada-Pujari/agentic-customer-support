@@ -146,11 +146,12 @@ def support_page() -> None:
         st.markdown("**Order**")
         order = latest.get("order")
         if order:
-            st.markdown(
-                f'<div class="northstar-card"><strong>{order.get("order_id")}</strong><br>{order.get("item")}<br>'
-                f'{order.get("status")} · {order.get("amount")}<br>{order.get("delivery_state") or ""}</div>',
-                unsafe_allow_html=True,
-            )
+            st.write(f"**{order.get('order_id')}** · {order.get('item')}")
+            st.write(f"{order.get('status')} · {order.get('amount')}")
+            if order.get("delivery_state"):
+                st.write(order["delivery_state"])
+            if order.get("tracking_number"):
+                st.write(f"Tracking {order['tracking_number']} · {order.get('carrier') or 'carrier'}")
         else:
             st.caption("Order details appear here after a lookup.")
         st.markdown("**Policy sources**")
@@ -163,7 +164,9 @@ def support_page() -> None:
         result = latest.get("action_result")
         st.markdown("**Action result**")
         if result:
-            st.markdown(f'<div class="northstar-card">{result.get("message")}</div>', unsafe_allow_html=True)
+            st.write(result.get("message") or "The backend returned a result.")
+            if result.get("reference"):
+                st.write(f"Reference: {result['reference']}")
             if result.get("payment_processing") == "simulated":
                 st.caption("Simulated backend. No payment was processed.")
         else:
@@ -216,12 +219,11 @@ def orders_page() -> None:
         st.info("No orders are on this account.")
         return
     for order in orders:
-        st.markdown(
-            f'<div class="northstar-card"><strong>{order["order_id"]}</strong> · {order["item"]}<br>'
-            f'{order["status"]} · {order["amount"]} · {order.get("delivery_state") or ""}'
-            f'<br>{order.get("destination") or ""}</div>',
-            unsafe_allow_html=True,
+        st.write(f"**{order['order_id']}** · {order['item']}")
+        st.write(
+            f"{order['status']} · {order['amount']} · {order.get('delivery_state') or ''} · {order.get('destination') or ''}"
         )
+        st.divider()
 
 
 def admin_page() -> None:
