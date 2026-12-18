@@ -9,10 +9,15 @@ from app.config import get_settings
 from app.db.context import reset_current_session, set_current_session
 from app.db.models import Conversation, Customer, Message, PendingAction
 from app.graph.workflow import new_turn_input
-from app.services.audit import record_workflow_event
+from app.services.audit import persist_trace_steps, record_workflow_event, write_tool_log
 from app.services.grounding import build_verified_summary, derive_outcome
 from app.services.security import clean_text, utcnow
-from app.services.support import apply_approval_decision, get_order_details, get_pending_action
+from app.services.support import (
+    apply_approval_decision,
+    escalate_unresolved,
+    get_order_details,
+    get_pending_action,
+)
 
 
 def thread_config(conversation_id: str) -> dict:
@@ -135,7 +140,7 @@ def submit_message(session: Session, customer: Customer, message: str, conversat
     pending = values.get("pending_action") if outcome == "awaiting_approval" else None
     if pending and not pending.get("id"):
         pending = _latest_pending(session, conversation.id, customer.id)
-    _persist_assistant(session, conversation, customer, final, outcome, values, pending)
+    final, outcome = _finish_turn(session, conversation, customer, final, outcome, values, pending, text)
     session.commit()
     return _payload(
         conversation,
@@ -214,7 +219,7 @@ def resolve_approval(session: Session, customer: Customer, action_id: int, decis
         reset_current_session(token)
 
     pending = None
-    _persist_assistant(session, conversation, customer, final, outcome, values, pending)
+    final, outcome = _finish_turn(session, conversation, customer, final, outcome, values, pending, row.reason)
     session.commit()
     return _payload(
         conversation,
@@ -227,6 +232,56 @@ def resolve_approval(session: Session, customer: Customer, action_id: int, decis
         intent=intent,
         order=_order_after_decision(session, customer.id, action_result, values),
     )
+
+
+def _finish_turn(session, conversation, customer, final, outcome, values, pending, user_text) -> tuple[str, str]:
+    notice = _escalate_if_needed(session, customer, conversation, values, outcome, user_text)
+    if notice and notice not in (final or ""):
+        final = f"{final}\n{notice}".strip()
+    _persist_assistant(session, conversation, customer, final, outcome, values, pending)
+    persist_trace_steps(session, conversation.id, customer.id, values.get("trace") or [])
+    return final, outcome
+
+
+def _escalate_if_needed(session, customer, conversation, values, outcome, user_text) -> str | None:
+    ticket = values.get("ticket_result") or {}
+    if ticket.get("ok"):
+        return None
+    if outcome not in {"failed", "step_limit", "ungrounded"}:
+        return None
+    data = (values.get("order_result") or {}).get("data") or {}
+    order = values.get("order_id")
+    if not isinstance(order, str) and isinstance(data, dict):
+        order = data.get("order_id")
+    reason = {
+        "failed": "The support service could not complete this request.",
+        "step_limit": "The request reached the maximum number of agent steps.",
+        "ungrounded": "The request could not be verified from company policy.",
+    }[outcome]
+    result = escalate_unresolved(
+        session,
+        customer_id=customer.id,
+        conversation_id=conversation.id,
+        query=user_text or "",
+        order_code=order if isinstance(order, str) else None,
+        reason=reason,
+    )
+    values["ticket_result"] = result
+    write_tool_log(
+        agent_name="ticket",
+        tool_name="create_support_ticket",
+        status="success" if result.get("ok") else "error",
+        payload={
+            "customer_id": customer.id,
+            "conversation_id": conversation.id,
+            "order_code": order if isinstance(order, str) else None,
+        },
+        result=result,
+        latency_ms=0,
+        error_message=None if result.get("ok") else result.get("message"),
+        session=session,
+    )
+    return result.get("message") if result.get("ok") else None
 
 
 def _persist_assistant(session, conversation, customer, final, outcome, values, pending) -> None:

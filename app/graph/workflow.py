@@ -145,6 +145,9 @@ def build_workflow(supervisor, responder, checkpointer):
             state["customer_id"],
             state.get("user_query") or "",
             state.get("conversation_id"),
+            order_code=state.get("order_id"),
+            status="escalated",
+            priority="high",
         )
         summary = result.get("message") or "Ticket creation finished."
         return {

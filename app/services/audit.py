@@ -46,6 +46,43 @@ def write_tool_log(
     db.flush()
 
 
+def persist_trace_steps(session: Session, conversation_id: str, customer_id: int, trace: list) -> None:
+    """Store the steps the workflow actually produced. Nothing is invented here."""
+    already = {
+        (row.agent_name, row.status, (row.output_json or {}).get("summary"))
+        for row in session.scalars(
+            select(AgentExecutionLog).where(
+                AgentExecutionLog.conversation_id == conversation_id,
+                AgentExecutionLog.tool_name == "step",
+            )
+        )
+    }
+    for step in trace or []:
+        if not isinstance(step, dict):
+            continue
+        summary = step.get("summary") if isinstance(step.get("summary"), str) else None
+        status = str(step.get("status") or "recorded")[:32]
+        agent_name = str(step.get("agent") or "workflow")[:40]
+        key = (agent_name, status, summary)
+        if key in already:
+            continue
+        already.add(key)
+        session.add(
+            AgentExecutionLog(
+                conversation_id=conversation_id,
+                customer_id=customer_id,
+                agent_name=agent_name,
+                tool_name="step",
+                status=status,
+                output_json={"summary": summary} if summary else None,
+                error_message=summary if status in {"error", "failed"} else None,
+                latency_ms=0,
+                created_at=utcnow(),
+            )
+        )
+    session.flush()
+
+
 def record_workflow_event(
     session: Session,
     *,

@@ -18,6 +18,7 @@ from app.db.models import (
     Refund,
     SupportTicket,
     TicketNote,
+    TicketStatusEvent,
     WorkflowEvent,
 )
 from app.services.security import clean_text, ensure_utc, utcnow
@@ -33,6 +34,22 @@ TICKET_STATUSES = (
 )
 PRIORITIES = ("low", "normal", "high")
 OPEN_STATUSES = ("open", "in_progress", "waiting_for_customer", "escalated")
+STATUS_TRANSITIONS = {
+    "open": {"in_progress", "waiting_for_customer", "escalated", "resolved"},
+    "in_progress": {"waiting_for_customer", "escalated", "resolved"},
+    "waiting_for_customer": {"in_progress", "escalated", "resolved"},
+    "escalated": {"in_progress", "waiting_for_customer", "resolved"},
+    "resolved": {"closed", "in_progress"},
+    "closed": {"in_progress"},
+}
+STATUS_LABELS = {
+    "open": "Open",
+    "in_progress": "In progress",
+    "waiting_for_customer": "Waiting for customer",
+    "escalated": "Escalated",
+    "resolved": "Resolved",
+    "closed": "Closed",
+}
 
 
 def _iso(value) -> str | None:
@@ -108,14 +125,31 @@ def _trace(session: Session, conversation_id: str | None) -> list[dict]:
         .where(AgentExecutionLog.conversation_id == conversation_id)
         .order_by(AgentExecutionLog.id.asc())
     ).all()
+    steps = []
+    for row in rows:
+        output = row.output_json or {}
+        summary = output.get("summary") or output.get("message")
+        steps.append(
+            {
+                "agent": row.agent_name,
+                "tool": row.tool_name,
+                "status": row.status,
+                "summary": summary if isinstance(summary, str) else None,
+                "error": row.error_message,
+                "created_at": _iso(row.created_at),
+            }
+        )
+    return steps
+
+
+def _updates(session: Session, ticket_id: int) -> list[dict]:
+    rows = session.scalars(
+        select(TicketStatusEvent)
+        .where(TicketStatusEvent.ticket_id == ticket_id)
+        .order_by(TicketStatusEvent.id.asc())
+    ).all()
     return [
-        {
-            "agent": row.agent_name,
-            "tool": row.tool_name,
-            "status": row.status,
-            "error": row.error_message,
-            "created_at": _iso(row.created_at),
-        }
+        {"status": row.status, "message": row.message, "created_at": _iso(row.created_at)}
         for row in rows
     ]
 
@@ -224,7 +258,9 @@ def ticket_detail(session: Session, actor: Customer, ticket: SupportTicket) -> d
             select(Order).where(Order.order_code == ticket.order_code, Order.customer_id == ticket.customer_id)
         )
     payload["order"] = order_payload(order) if order else None
+    payload["conversation_id"] = ticket.conversation_id
     payload["messages"] = _messages(session, ticket.conversation_id)
+    payload["updates"] = _updates(session, ticket.id)
     payload["notes"] = _notes(session, ticket.id) if actor.role != "customer" else []
     payload["trace"] = _trace(session, ticket.conversation_id) if actor.role != "customer" else []
     return payload
@@ -253,7 +289,21 @@ def update_ticket(
     if status is not None:
         if status not in TICKET_STATUSES:
             return "Choose a valid ticket status."
-        ticket.status = status
+        if status != ticket.status and status not in STATUS_TRANSITIONS.get(ticket.status, set()):
+            return f"A {ticket.status.replace('_', ' ')} ticket cannot move to {status.replace('_', ' ')}."
+        if status != ticket.status:
+            ticket.status = status
+            label = STATUS_LABELS.get(status, status)
+            record = f"{actor.full_name} updated this ticket to {label}."
+            session.add(
+                TicketStatusEvent(
+                    ticket_id=ticket.id,
+                    actor_id=actor.id,
+                    status=status,
+                    message=record,
+                    created_at=utcnow(),
+                )
+            )
     if priority is not None:
         if priority not in PRIORITIES:
             return "Choose a valid priority."
@@ -298,6 +348,9 @@ def activity_for(session: Session, actor: Customer) -> list[dict]:
             "agent": row.agent_name,
             "tool": row.tool_name,
             "status": row.status,
+            "summary": ((row.output_json or {}).get("summary") or (row.output_json or {}).get("message"))
+            if isinstance((row.output_json or {}).get("summary") or (row.output_json or {}).get("message"), str)
+            else None,
             "conversation_id": row.conversation_id,
             "error": row.error_message,
             "created_at": _iso(row.created_at),
@@ -337,7 +390,7 @@ def admin_counts(session: Session) -> dict:
         return int(session.scalar(statement) or 0)
 
     logs = count(AgentExecutionLog)
-    failed = count(AgentExecutionLog, AgentExecutionLog.status == "failed")
+    failed = count(AgentExecutionLog, AgentExecutionLog.status.in_(("error", "failed")))
     events = count(WorkflowEvent)
     completed = count(WorkflowEvent, WorkflowEvent.outcome == "completed")
     return {

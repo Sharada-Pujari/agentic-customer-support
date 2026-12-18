@@ -101,7 +101,27 @@ def customer_tickets() -> None:
     if error:
         st.error(error)
         return
-    _tickets(body.get("tickets") or [])
+    rows = body.get("tickets") or []
+    _tickets(rows)
+    if not rows:
+        return
+    choice = st.selectbox("Ticket", [row["reference"] for row in rows], key="customer-ticket")
+    selected = next(row for row in rows if row["reference"] == choice)
+    detail, detail_error = api("GET", f"/api/tickets/{selected['id']}")
+    if detail_error:
+        st.error(detail_error)
+        return
+    st.write(f"**{detail.get('reference')}** · {STATUS_LABELS.get(detail.get('status'), detail.get('status'))}")
+    order = detail.get("order")
+    if order:
+        st.caption(f"{order.get('order_id')} · {order.get('item')} · {order.get('status')}")
+    st.markdown("**Status updates**")
+    updates = detail.get("updates") or []
+    if updates:
+        for update in updates:
+            st.write(update.get("message"))
+    else:
+        st.caption("No status updates yet.")
 
 
 def customer_history() -> None:
@@ -210,6 +230,9 @@ def agent_ticket() -> None:
         st.dataframe(trace, use_container_width=True, hide_index=True)
     else:
         st.caption("No agent steps are recorded for this ticket.")
+    st.markdown("**Status updates**")
+    for update in body.get("updates") or []:
+        st.caption(update.get("message"))
     st.markdown("**Internal notes**")
     for note in body.get("notes") or []:
         st.write(f"**{note.get('author')}:** {note.get('body')}")
@@ -348,10 +371,31 @@ def admin_tickets() -> None:
         return
     choice = st.selectbox("Ticket", [row["reference"] for row in rows])
     selected = next(row for row in rows if row["reference"] == choice)
+    detail, detail_error = api("GET", f"/api/admin/tickets/{selected['id']}")
+    if detail_error:
+        st.error(detail_error)
+    else:
+        st.caption(detail.get("subject") or "")
+        order = detail.get("order")
+        if order:
+            st.write(f"{order.get('order_id')} · {order.get('item')} · {order.get('status')}")
+        trace = detail.get("trace") or []
+        if trace:
+            st.markdown("**Agent trace**")
+            st.dataframe(trace, use_container_width=True, hide_index=True)
+        else:
+            st.caption("No agent steps are recorded for this ticket.")
     staff = agents.get("agents") or []
     labels = ["Unassigned"] + [person["full_name"] for person in staff]
     assignee = st.selectbox("Assign to", labels)
-    status = st.selectbox("Status", list(STATUS_LABELS), format_func=lambda value: STATUS_LABELS[value])
+    current = selected.get("status") if selected.get("status") in STATUS_LABELS else "open"
+    status = st.selectbox(
+        "Status",
+        list(STATUS_LABELS),
+        index=list(STATUS_LABELS).index(current),
+        format_func=lambda value: STATUS_LABELS[value],
+        key=f"admin-status-{selected['id']}",
+    )
     if st.button("Save ticket"):
         assignee_id = None
         if assignee != "Unassigned":

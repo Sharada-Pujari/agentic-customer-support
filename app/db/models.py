@@ -125,6 +125,19 @@ class TicketNote(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class TicketStatusEvent(Base):
+    """A customer-visible status change. This is not an internal note."""
+
+    __tablename__ = "ticket_status_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("support_tickets.id"), index=True)
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(32))
+    message: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 class PendingAction(Base):
     """A sensitive operation that is waiting for a real approval event.
 

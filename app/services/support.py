@@ -6,13 +6,14 @@ A tool result never includes another customer's item, address, or amount.
 """
 
 import re
+import secrets
 from uuid import uuid4
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.db.models import Customer, Order, PendingAction, Refund, SupportTicket
+from app.db.models import Customer, Order, PendingAction, Refund, SupportTicket, TicketStatusEvent
 from app.services.security import clean_text, ensure_utc, utcnow
 
 ORDER_CODE_RE = re.compile(r"^ORD-\d{4}$")
@@ -303,11 +304,74 @@ def _cancel_result(order: Order, duplicate: bool) -> dict:
     }
 
 
+TICKET_STATUSES = (
+    "open",
+    "in_progress",
+    "waiting_for_customer",
+    "escalated",
+    "resolved",
+    "closed",
+)
+OPEN_TICKET_STATUSES = ("open", "in_progress", "waiting_for_customer", "escalated")
+
+
+def _linked_order_code(session: Session, customer_id: int, *candidates: str | None) -> str | None:
+    for candidate in candidates:
+        if not candidate:
+            continue
+        match = re.search(r"ORD-\d{4}", str(candidate).upper())
+        if match is None:
+            continue
+        owned = session.scalar(
+            select(Order).where(Order.order_code == match.group(0), Order.customer_id == customer_id)
+        )
+        if owned is not None:
+            return owned.order_code
+    return None
+
+
+def _ticket_payload(ticket: SupportTicket, *, duplicate: bool = False) -> dict:
+    state = ticket.status.replace("_", " ")
+    return {
+        "ok": True,
+        "duplicate": duplicate,
+        "data": {
+            "ticket_id": ticket.id,
+            "status": ticket.status,
+            "order_id": ticket.order_code,
+            "conversation_id": ticket.conversation_id,
+        },
+        "message": f"Support ticket TCK-{ticket.id} is {state}.",
+        "reference": f"TCK-{ticket.id}",
+    }
+
+
+def record_status_event(
+    session: Session,
+    ticket: SupportTicket,
+    message: str,
+    actor_id: int | None = None,
+) -> None:
+    session.add(
+        TicketStatusEvent(
+            ticket_id=ticket.id,
+            actor_id=actor_id,
+            status=ticket.status,
+            message=clean_text(message, limit=500),
+            created_at=utcnow(),
+        )
+    )
+    session.flush()
+
+
 def create_support_ticket(
     session: Session,
     customer_id: int,
     query: str,
     conversation_id: str | None = None,
+    order_code: str | None = None,
+    status: str = "open",
+    priority: str = "normal",
 ) -> dict:
     customer = session.get(Customer, customer_id)
     if customer is None:
@@ -315,32 +379,108 @@ def create_support_ticket(
     body = clean_text(query or "", limit=4000)
     if len(body) < 3:
         return failure("invalid_input", "A ticket needs a short description.")
-    subject = clean_text(body.splitlines()[0], limit=120) or "Support request"
-    order_code = None
-    match = re.search(r"ORD-\d{4}", body.upper())
-    if match:
-        owned = session.scalar(
-            select(Order).where(Order.order_code == match.group(0), Order.customer_id == customer.id)
+    if status not in TICKET_STATUSES:
+        return failure("invalid_input", "Choose a valid ticket status.")
+    if priority not in {"low", "normal", "high"}:
+        return failure("invalid_input", "Choose a valid priority.")
+    if conversation_id:
+        existing = session.scalar(
+            select(SupportTicket)
+            .where(
+                SupportTicket.customer_id == customer.id,
+                SupportTicket.conversation_id == conversation_id,
+                SupportTicket.status.in_(OPEN_TICKET_STATUSES),
+            )
+            .order_by(SupportTicket.id.desc())
         )
-        if owned is not None:
-            order_code = owned.order_code
+        if existing is not None:
+            linked = _linked_order_code(session, customer.id, order_code, body)
+            if linked and not existing.order_code:
+                existing.order_code = linked
+            return _ticket_payload(existing, duplicate=True)
+    subject = clean_text(body.splitlines()[0], limit=120) or "Support request"
     ticket = SupportTicket(
         customer_id=customer.id,
         conversation_id=conversation_id,
-        order_code=order_code,
+        order_code=_linked_order_code(session, customer.id, order_code, body),
         subject=subject,
         body=body,
-        status="open",
+        priority=priority,
+        status=status,
         created_at=utcnow(),
     )
     session.add(ticket)
     session.flush()
-    return {
-        "ok": True,
-        "data": {"ticket_id": ticket.id, "status": ticket.status},
-        "message": f"Support ticket TCK-{ticket.id} is open.",
-        "reference": f"TCK-{ticket.id}",
-    }
+    record_status_event(session, ticket, _ticket_payload(ticket)["message"])
+    return _ticket_payload(ticket)
+
+
+def create_demo_order(
+    session: Session,
+    customer_id: int,
+    item_name: str,
+    amount_cents: int,
+    status: str = "placed",
+) -> dict:
+    """Add one seeded-style order for an existing customer. Customers cannot call this."""
+    if status not in {"placed", "shipped", "delivered"}:
+        return failure("invalid_input", "A demo order can be placed, shipped, or delivered.")
+    if not isinstance(amount_cents, int) or amount_cents < 1:
+        return failure("invalid_input", "Enter an amount in cents.")
+    owner = session.get(Customer, customer_id)
+    if owner is None or owner.role != "customer" or not owner.is_active:
+        return failure("not_found", "Choose an active customer account.")
+    item = clean_text(item_name, limit=160)
+    if len(item) < 2:
+        return failure("invalid_input", "An item name is required.")
+    code = None
+    for _ in range(12):
+        candidate = f"ORD-{8000 + secrets.randbelow(1000)}"
+        taken = session.scalar(select(Order.id).where(Order.order_code == candidate))
+        if taken is None:
+            code = candidate
+            break
+    if code is None:
+        return failure("api_failure", "Could not assign an order id.")
+    now = utcnow()
+    order = Order(
+        order_code=code,
+        customer_id=owner.id,
+        item_name=item,
+        amount_cents=amount_cents,
+        currency="USD",
+        status=status,
+        destination="Demo",
+        ordered_at=now,
+        shipped_at=now if status in {"shipped", "delivered"} else None,
+        delivered_at=now if status == "delivered" else None,
+    )
+    session.add(order)
+    session.flush()
+    return {"ok": True, "data": order_payload(order)}
+
+
+def escalate_unresolved(
+    session: Session,
+    *,
+    customer_id: int,
+    conversation_id: str,
+    query: str,
+    order_code: str | None,
+    reason: str,
+) -> dict:
+    """Open one escalated ticket when the agents could not finish the request."""
+    detail = clean_text(reason, limit=500) or "The request needs a person."
+    text = f"{detail}\n{query}".strip()
+    return create_support_ticket(
+        session,
+        customer_id,
+        text,
+        conversation_id,
+        order_code=order_code,
+        status="escalated",
+        priority="high",
+    )
 
 
 def create_pending_action(

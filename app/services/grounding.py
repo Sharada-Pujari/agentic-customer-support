@@ -38,6 +38,8 @@ def derive_outcome(state: dict) -> str:
         return "rejected"
     if action.get("ok") and action.get("executed"):
         return "completed"
+    if action and action.get("ok") is False:
+        return "failed"
     pending = state.get("pending_action") or {}
     if pending.get("status") == "pending" and state.get("approval_decision") != "approved":
         return "awaiting_approval"
@@ -63,9 +65,14 @@ def derive_outcome(state: dict) -> str:
         return "ungrounded"
     if state.get("intent") == "clarify":
         return "clarification"
+    for result in (order_result, eligibility, policy):
+        if result.get("error") == "api_failure":
+            return "failed"
     ticket = state.get("ticket_result") or {}
     if ticket and not ticket.get("ok"):
         return "failed"
+    if ticket.get("ok") and (ticket.get("data") or {}).get("status") == "escalated":
+        return "escalated"
     if state.get("intent") == "general" and not order_result and not policy and not ticket:
         return "completed"
     return "completed"

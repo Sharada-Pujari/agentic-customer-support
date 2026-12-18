@@ -110,11 +110,27 @@ def create_support_ticket(
     query: str,
     conversation_id: str | None = None,
     session: Session | None = None,
+    order_code: str | None = None,
+    status: str = "open",
+    priority: str = "normal",
 ) -> dict:
     db = _session(session)
     return invoke_tool(
         "create_support_ticket",
         "ticket",
-        lambda: support_service.create_support_ticket(db, customer_id, query, conversation_id),
-        {"customer_id": customer_id, "query": query, "conversation_id": conversation_id},
+        lambda: support_service.create_support_ticket(
+            db,
+            customer_id,
+            query,
+            conversation_id,
+            order_code=order_code,
+            status=status,
+            priority=priority,
+        ),
+        {
+            "customer_id": customer_id,
+            "query": query,
+            "conversation_id": conversation_id,
+            "order_code": order_code,
+        },
     )

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db, require_admin
 from app.config import get_settings
 from app.db.models import Customer
-from app.schemas.api import AccountUpdate, PolicyUpload, TicketUpdate
+from app.schemas.api import AccountUpdate, DemoOrderRequest, PolicyUpload, TicketUpdate
 from app.services.audit import admin_summary
 from app.services.desk import (
     account_brief,
@@ -21,6 +21,7 @@ from app.services.desk import (
     visible_tickets,
 )
 from app.services.policies import delete_policy, list_policies, reindex_policies, save_policy
+from app.services.support import create_demo_order
 from app.services.security import ROLES, apply_role
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -136,6 +137,20 @@ def change_ticket(
         raise HTTPException(status_code=422, detail=error)
     session.commit()
     return ticket_brief(row, session)
+
+
+@router.post("/orders")
+def create_order(
+    body: DemoOrderRequest,
+    _admin: Customer = Depends(require_admin),
+    session: Session = Depends(get_db),
+) -> dict:
+    result = create_demo_order(session, body.customer_id, body.item_name, body.amount_cents, body.status)
+    if not result.get("ok"):
+        status = 404 if result.get("error") == "not_found" else 422
+        raise HTTPException(status_code=status, detail=result.get("message"))
+    session.commit()
+    return result["data"]
 
 
 @router.get("/policies")

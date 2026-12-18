@@ -25,6 +25,7 @@ def test_migration_creates_the_support_tables(tmp_path, monkeypatch):
         "workflow_events",
         "auth_sessions",
         "ticket_notes",
+        "ticket_status_events",
     }
     assert expected <= names
     refund_columns = {column["name"] for column in inspect(get_engine()).get_columns("refunds")}

@@ -18,6 +18,13 @@ class TicketRequest(BaseModel):
     conversation_id: str | None = None
 
 
+class DemoOrderRequest(BaseModel):
+    customer_id: int
+    item_name: str = Field(min_length=2, max_length=160)
+    amount_cents: int = Field(ge=1, le=1_000_000)
+    status: str = "placed"
+
+
 class TicketUpdate(BaseModel):
     status: str | None = None
     priority: str | None = None
