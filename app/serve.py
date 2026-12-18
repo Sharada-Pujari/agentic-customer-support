@@ -11,6 +11,8 @@ import signal
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 
@@ -33,6 +35,22 @@ def _stop(processes: tuple[subprocess.Popen[bytes], ...]) -> None:
             process.terminate()
 
 
+def _wait_for_api(api: subprocess.Popen[bytes]) -> None:
+    """Do not open the public page until the API can answer."""
+    deadline = time.time() + 180
+    while time.time() < deadline:
+        if api.poll() is not None:
+            raise SystemExit(api.returncode or 1)
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=2) as response:
+                if response.status == 200:
+                    return
+        except (urllib.error.URLError, TimeoutError, OSError):
+            time.sleep(0.5)
+    api.terminate()
+    raise SystemExit("The API did not become ready.")
+
+
 def main() -> None:
     _demo_defaults()
     public_port = os.environ.get("PORT", "8501")
@@ -41,8 +59,19 @@ def main() -> None:
 
     api_env = os.environ.copy()
     api_env["PORT"] = "8000"
+    api_env["BIND_HOST"] = "127.0.0.1"
     api = subprocess.Popen([sys.executable, "-m", "app.entrypoint"], env=api_env)
-    ui = subprocess.Popen(
+    children: list[subprocess.Popen[bytes]] = [api]
+
+    def handle_stop(_signum: int, _frame: object) -> None:
+        _stop(tuple(children))
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGTERM, handle_stop)
+    signal.signal(signal.SIGINT, handle_stop)
+    try:
+        _wait_for_api(api)
+        ui = subprocess.Popen(
         [
             sys.executable,
             "-m",
@@ -67,26 +96,16 @@ def main() -> None:
             "false",
         ],
         env=os.environ.copy(),
-    )
-    children = (api, ui)
-
-    def handle_stop(_signum: int, _frame: object) -> None:
-        _stop(children)
-        raise SystemExit(0)
-
-    signal.signal(signal.SIGTERM, handle_stop)
-    signal.signal(signal.SIGINT, handle_stop)
-    try:
+        )
+        children.append(ui)
         while True:
             if api.poll() is not None:
-                _stop(children)
                 raise SystemExit(api.returncode or 1)
             if ui.poll() is not None:
-                _stop(children)
                 raise SystemExit(ui.returncode or 1)
             time.sleep(1)
     finally:
-        _stop(children)
+        _stop(tuple(children))
 
 
 if __name__ == "__main__":

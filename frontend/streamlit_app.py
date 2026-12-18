@@ -6,6 +6,7 @@ succeeded; it shows the outcome returned after the backend confirms it.
 
 import html
 import os
+import time
 from datetime import datetime
 
 import httpx
@@ -509,9 +510,21 @@ def login_screen() -> None:
         unsafe_allow_html=True,
     )
     accounts, error = request("GET", "/api/auth/demo-accounts")
+    if error and "not reachable" in error:
+        waited = int(st.session_state.get("api_waits", 0))
+        if waited < 15:
+            st.session_state.api_waits = waited + 1
+            st.markdown(
+                '<p class="brand-tag">The workspace is starting. This page will continue on its own.</p>',
+                unsafe_allow_html=True,
+            )
+            time.sleep(2)
+            st.rerun()
+    else:
+        st.session_state.api_waits = 0
     if error:
         st.error(error)
-        st.info("Start the API, then refresh this page.")
+        st.info("The workspace is still starting. Refresh this page in a moment.")
         return
     options = {item["email"]: item for item in accounts.get("accounts", [])}
     if not options:

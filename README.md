@@ -118,7 +118,7 @@ The API container runs the Alembic migration, seeds the demo customers, and inge
 
 ### Free hosting
 
-`render.yaml` is a Render Blueprint for the free web service (512 MB, no card). It runs `python -m app.serve`, which starts the API on port 8000 and Streamlit on the host port. The demo uses the scripted model, local embeddings, and SQLite, so it does not need an OpenAI key.
+`render.yaml` is a Render Blueprint for the free web service (512 MB, no card). It runs `python -m app.serve`, which starts the API on port 8000 and opens Streamlit on the host port only after the API answers. The demo uses the scripted model, local embeddings, and SQLite, so it does not need an OpenAI key.
 
 The free instance sleeps after 15 minutes without a visit and wakes in about a minute. Its disk is wiped when it sleeps, and the next start seeds the demo data again. Sign-in is the shared demo password.
 
