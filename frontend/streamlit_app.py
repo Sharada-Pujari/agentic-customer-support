@@ -315,9 +315,8 @@ st.markdown(
         padding: 0.1rem 0.85rem 0.2rem;
         min-width: 0 !important;
         align-self: stretch !important;
-        height: 100% !important;
-        max-height: 100% !important;
         min-height: 0 !important;
+        max-height: none !important;
         overflow: hidden;
         display: flex !important;
         flex-direction: column !important;
@@ -733,27 +732,27 @@ def render_messages() -> None:
           const form = column && column.querySelector('[data-testid="stForm"]');
           const shell = thread.closest('[data-testid="stElementContainer"]');
           if (!column || !row || !banner || !form || !shell) return;
-          const rowHeight = Math.floor(row.getBoundingClientRect().height);
-          column.style.height = rowHeight + 'px';
-          column.style.maxHeight = rowHeight + 'px';
-          const formHeight = Math.max(Math.ceil(form.getBoundingClientRect().height), 64);
-          const top = banner.getBoundingClientRect().bottom + 8;
-          const bottom = column.getBoundingClientRect().top + rowHeight - formHeight - 18;
-          const height = Math.max(240, Math.floor(bottom - top));
+          const rowRect = row.getBoundingClientRect();
+          const rowHeight = Math.floor(rowRect.height);
+          column.style.setProperty('height', rowHeight + 'px', 'important');
+          column.style.setProperty('max-height', rowHeight + 'px', 'important');
+          const formHeight = Math.max(Math.ceil(form.getBoundingClientRect().height) || 0, 64);
+          const bannerHeight = Math.max(Math.ceil(banner.getBoundingClientRect().height) || 0, 72);
+          const height = Math.max(240, rowHeight - bannerHeight - formHeight - 28);
           let node = thread;
           while (node && node !== column) {
-            node.style.height = height + 'px';
-            node.style.minHeight = height + 'px';
-            node.style.maxHeight = height + 'px';
+            node.style.setProperty('height', height + 'px', 'important');
+            node.style.setProperty('min-height', height + 'px', 'important');
+            node.style.setProperty('max-height', height + 'px', 'important');
             node.style.overflow = node === thread ? 'auto' : 'hidden';
             if (node.getAttribute && node.getAttribute('data-testid') === 'stElementContainer') {
-              node.style.flex = '0 0 auto';
+              node.style.setProperty('flex', '0 0 auto', 'important');
               break;
             }
             node = node.parentElement;
           }
-          thread.style.overflowY = 'auto';
-          thread.style.overflowX = 'hidden';
+          thread.style.setProperty('overflow-y', 'auto', 'important');
+          thread.style.setProperty('overflow-x', 'hidden', 'important');
         };
         const scrollThread = () => {
           const thread = root.querySelector('.thread');
