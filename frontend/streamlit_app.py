@@ -128,13 +128,23 @@ st.markdown(
       .stApp:has(.desk) { height: 100vh; overflow: hidden; }
       .stApp:has(.desk) [data-testid="stMain"] { height: 100vh; overflow: hidden; }
       .stApp:has(.desk) .block-container {
-        height: calc(100vh - 0.4rem);
+        display: flex !important;
+        flex-direction: column !important;
+        height: calc(100vh - 0.4rem) !important;
         max-width: none;
         overflow: hidden;
         padding-top: 0.55rem;
         padding-bottom: 0.35rem;
       }
+      .stApp:has(.desk) .block-container > div {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        height: 100% !important;
+        display: flex !important;
+        flex-direction: column !important;
+      }
       [data-testid="stHorizontalBlock"]:has(.banner) {
+        flex: 1 1 auto !important;
         height: 100% !important;
         min-height: 0 !important;
         align-items: stretch !important;
@@ -731,14 +741,21 @@ def render_messages() -> None:
           const banner = column && column.querySelector('.banner');
           const form = column && column.querySelector('[data-testid="stForm"]');
           const shell = thread.closest('[data-testid="stElementContainer"]');
-          if (!column || !row || !banner || !form || !shell) return;
-          const rowRect = row.getBoundingClientRect();
-          const rowHeight = Math.floor(rowRect.height);
-          column.style.setProperty('height', rowHeight + 'px', 'important');
-          column.style.setProperty('max-height', rowHeight + 'px', 'important');
+          const block = root.querySelector('.block-container');
+          if (!column || !banner || !form || !shell) return;
+          const targetH = block
+            ? Math.max(320, Math.floor(block.getBoundingClientRect().height - 12))
+            : Math.max(320, Math.floor(view.innerHeight - 24));
+          if (row) {
+            row.style.setProperty('height', targetH + 'px', 'important');
+            row.style.setProperty('min-height', targetH + 'px', 'important');
+            row.style.setProperty('flex', '1 1 auto', 'important');
+          }
+          column.style.setProperty('height', targetH + 'px', 'important');
+          column.style.setProperty('max-height', targetH + 'px', 'important');
           const formHeight = Math.max(Math.ceil(form.getBoundingClientRect().height) || 0, 64);
           const bannerHeight = Math.max(Math.ceil(banner.getBoundingClientRect().height) || 0, 72);
-          const height = Math.max(240, rowHeight - bannerHeight - formHeight - 28);
+          const height = Math.max(240, targetH - bannerHeight - formHeight - 28);
           let node = thread;
           while (node && node !== column) {
             node.style.setProperty('height', height + 'px', 'important');
