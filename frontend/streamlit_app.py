@@ -335,6 +335,7 @@ st.markdown(
         overflow: hidden !important;
         display: flex !important;
         flex-direction: column !important;
+        position: relative !important;
       }
       [data-testid="stColumn"]:has(.banner) [data-testid="stLayoutWrapper"]:has(.thread) > div,
       [data-testid="stColumn"]:has(.banner) [data-testid="stElementContainer"]:has(.thread) > div,
@@ -345,6 +346,8 @@ st.markdown(
         max-height: 100% !important;
         display: flex !important;
         flex-direction: column !important;
+        position: relative !important;
+        overflow: hidden !important;
       }
       [data-testid="stColumn"]:has(.banner) [data-testid="stLayoutWrapper"]:has(.banner),
       [data-testid="stColumn"]:has(.banner) [data-testid="stLayoutWrapper"]:has(.stForm),
@@ -361,17 +364,21 @@ st.markdown(
         overflow-y: auto;
       }
       .thread {
-        flex: 1 1 auto !important;
-        height: 100% !important;
-        max-height: 100% !important;
+        position: absolute !important;
+        inset: 0 !important;
+        flex: none !important;
+        width: 100% !important;
+        height: auto !important;
+        max-height: none !important;
         min-height: 0 !important;
         overflow-y: auto !important;
         overflow-x: hidden !important;
-        padding: 0.35rem 0.3rem 2rem;
+        padding: 0.35rem 0.3rem 4.5rem;
         scroll-behavior: smooth;
         box-sizing: border-box;
+        -webkit-overflow-scrolling: touch;
       }
-      .thread-end { height: 1.25rem; flex: none; }
+      .thread-end { height: 2.75rem; flex: none; width: 100%; pointer-events: none; }
       .banner {
         display: flex; gap: 0.75rem; align-items: center;
         margin: 0.35rem 0 0.45rem; padding: 0.7rem 0.9rem; border-radius: 16px;
@@ -382,16 +389,20 @@ st.markdown(
       .online { display: flex; align-items: center; gap: 0.4rem; justify-content: flex-end; color: #5d6b78; font-size: 0.82rem; margin: 0 0.2rem 0.45rem; }
       .dot { width: 8px; height: 8px; border-radius: 99px; background: #22a35a; display: inline-block; }
 
-      .msg { display: flex; gap: 0.55rem; align-items: flex-end; margin: 0.45rem 0; }
+      .msg {
+        display: flex; gap: 0.55rem; align-items: flex-end; margin: 0.45rem 0;
+        flex: none; height: auto; max-height: none; overflow: visible;
+      }
       .msg.user { justify-content: flex-end; }
       .bubble {
-        max-width: min(78%, 520px); padding: 0.85rem 0.95rem 1rem; border-radius: 16px;
+        max-width: min(78%, 520px); padding: 0.85rem 0.95rem 1.15rem; border-radius: 16px;
         background: #f3eee6; color: #2c2824; font-size: 0.92rem; line-height: 1.5;
+        height: auto; max-height: none;
         overflow: visible; overflow-wrap: anywhere;
       }
       .msg.user .bubble { background: #e3eee6; border-radius: 16px 16px 6px 16px; }
       .msg.assistant .bubble { background: #f3eee6; border-radius: 16px 16px 16px 6px; }
-      .stamp { margin: 0.15rem 2.6rem 0.85rem; color: #9aa6b2; font-size: 0.72rem; }
+      .stamp { margin: 0.15rem 2.6rem 1.1rem; color: #9aa6b2; font-size: 0.72rem; }
       .stamp.user { text-align: right; }
 
       .panel-title { display: flex; align-items: center; gap: 0.45rem; margin: 0 0 0.75rem; font-weight: 700; color: #1b2430; }
@@ -450,7 +461,14 @@ st.markdown(
         .stApp:has(.desk) .block-container { height: auto; overflow: visible; }
         [data-testid="stColumn"]:has(.banner),
         [data-testid="stColumn"]:has(.rail) { height: auto; max-height: none; min-width: 100% !important; overflow: visible; }
-        .thread { max-height: none; min-height: 220px; height: auto !important; }
+        .thread {
+          position: relative !important;
+          inset: auto !important;
+          max-height: none;
+          min-height: 220px;
+          height: auto !important;
+          padding-bottom: 3rem;
+        }
         .bubble { max-width: 100%; }
       }
     </style>
@@ -710,13 +728,19 @@ def render_messages() -> None:
         const scrollThread = () => {
           const thread = root.querySelector('.thread');
           if (!thread) return;
-          thread.scrollTop = thread.scrollHeight;
+          const end = thread.querySelector('.thread-end') || thread.lastElementChild;
+          thread.scrollTop = thread.scrollHeight + 64;
+          if (end && end.scrollIntoView) {
+            end.scrollIntoView({ block: 'end', inline: 'nearest' });
+          }
+          thread.scrollTop = thread.scrollHeight + 64;
         };
         scrollThread();
         requestAnimationFrame(() => {
           scrollThread();
           setTimeout(scrollThread, 80);
           setTimeout(scrollThread, 250);
+          setTimeout(scrollThread, 600);
         });
         </script>
         """,
