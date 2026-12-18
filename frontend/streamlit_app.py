@@ -134,7 +134,11 @@ st.markdown(
         padding-top: 0.55rem;
         padding-bottom: 0.35rem;
       }
-      [data-testid="stHorizontalBlock"]:has(.banner) { height: 100%; align-items: stretch; }
+      [data-testid="stHorizontalBlock"]:has(.banner) {
+        height: 100% !important;
+        min-height: 0 !important;
+        align-items: stretch !important;
+      }
       [data-testid="stMain"]:has(.login-mark) .block-container {
         max-width: 440px;
         margin-left: auto !important;
@@ -310,16 +314,20 @@ st.markdown(
         border-radius: 22px;
         padding: 0.1rem 0.85rem 0.2rem;
         min-width: 0 !important;
-        height: 100%;
-        max-height: calc(100vh - 1.1rem);
+        align-self: stretch !important;
+        height: 100% !important;
+        max-height: 100% !important;
+        min-height: 0 !important;
         overflow: hidden;
         display: flex !important;
         flex-direction: column !important;
+        box-sizing: border-box !important;
       }
       [data-testid="stColumn"]:has(.banner) > div[data-testid="stVerticalBlock"] {
         flex: 1 1 auto !important;
         min-height: 0 !important;
         height: 100% !important;
+        max-height: 100% !important;
         display: flex !important;
         flex-direction: column !important;
       }
@@ -713,23 +721,39 @@ def render_messages() -> None:
         const fitThread = () => {
           const thread = root.querySelector('.thread');
           if (!thread) return;
-          if (root.defaultView && root.defaultView.innerWidth <= 760) {
+          const view = root.defaultView;
+          if (view && view.innerWidth <= 760) {
             thread.style.height = 'auto';
             thread.style.maxHeight = 'none';
             return;
           }
-          const form = root.querySelector('[data-testid="stColumn"]:has(.banner) form')
-            || root.querySelector('[data-testid="stColumn"]:has(.banner) [data-testid="stForm"]');
           const column = thread.closest('[data-testid="stColumn"]');
-          if (!form || !column) return;
-          const top = thread.getBoundingClientRect().top;
-          const bottom = Math.min(
-            form.getBoundingClientRect().top,
-            column.getBoundingClientRect().bottom - 8
-          );
-          const height = Math.max(220, Math.floor(bottom - top - 10));
-          thread.style.height = height + 'px';
-          thread.style.maxHeight = height + 'px';
+          const row = column && column.closest('[data-testid="stHorizontalBlock"]');
+          const banner = column && column.querySelector('.banner');
+          const form = column && column.querySelector('[data-testid="stForm"]');
+          const shell = thread.closest('[data-testid="stElementContainer"]');
+          if (!column || !row || !banner || !form || !shell) return;
+          const rowHeight = Math.floor(row.getBoundingClientRect().height);
+          column.style.height = rowHeight + 'px';
+          column.style.maxHeight = rowHeight + 'px';
+          const formHeight = Math.max(Math.ceil(form.getBoundingClientRect().height), 64);
+          const top = banner.getBoundingClientRect().bottom + 8;
+          const bottom = column.getBoundingClientRect().top + rowHeight - formHeight - 18;
+          const height = Math.max(240, Math.floor(bottom - top));
+          let node = thread;
+          while (node && node !== column) {
+            node.style.height = height + 'px';
+            node.style.minHeight = height + 'px';
+            node.style.maxHeight = height + 'px';
+            node.style.overflow = node === thread ? 'auto' : 'hidden';
+            if (node.getAttribute && node.getAttribute('data-testid') === 'stElementContainer') {
+              node.style.flex = '0 0 auto';
+              break;
+            }
+            node = node.parentElement;
+          }
+          thread.style.overflowY = 'auto';
+          thread.style.overflowX = 'hidden';
         };
         const scrollThread = () => {
           const thread = root.querySelector('.thread');
