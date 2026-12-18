@@ -11,6 +11,7 @@ from datetime import datetime
 
 import httpx
 import streamlit as st
+import streamlit.components.v1 as components
 
 API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
 
@@ -130,7 +131,8 @@ st.markdown(
         height: calc(100vh - 0.4rem);
         max-width: none;
         overflow: hidden;
-        padding-top: 0.75rem;
+        padding-top: 0.55rem;
+        padding-bottom: 0.35rem;
       }
       [data-testid="stHorizontalBlock"]:has(.banner) { height: 100%; align-items: stretch; }
       [data-testid="stMain"]:has(.login-mark) .block-container {
@@ -306,10 +308,38 @@ st.markdown(
         background: #faf7f2;
         border: 1px solid #e4ddd2;
         border-radius: 22px;
-        padding: 0.15rem 0.85rem 0.35rem;
+        padding: 0.1rem 0.85rem 0.2rem;
         min-width: 0 !important;
         height: 100%;
+        max-height: calc(100vh - 1.1rem);
         overflow: hidden;
+        display: flex !important;
+        flex-direction: column !important;
+      }
+      [data-testid="stColumn"]:has(.banner) > div[data-testid="stVerticalBlock"] {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        height: 100% !important;
+        display: flex !important;
+        flex-direction: column !important;
+      }
+      [data-testid="stColumn"]:has(.banner) [data-testid="stVerticalBlockBorderWrapper"],
+      [data-testid="stColumn"]:has(.banner) [data-testid="stElementContainer"] {
+        width: 100%;
+      }
+      [data-testid="stColumn"]:has(.banner) [data-testid="stLayoutWrapper"]:has(.thread),
+      [data-testid="stColumn"]:has(.banner) [data-testid="stElementContainer"]:has(.thread) {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+      }
+      [data-testid="stColumn"]:has(.banner) [data-testid="stLayoutWrapper"]:has(.banner),
+      [data-testid="stColumn"]:has(.banner) [data-testid="stLayoutWrapper"]:has(.stForm),
+      [data-testid="stColumn"]:has(.banner) [data-testid="stLayoutWrapper"]:has(.composer-mark),
+      [data-testid="stColumn"]:has(.banner) [data-testid="stElementContainer"]:has(.banner),
+      [data-testid="stColumn"]:has(.banner) [data-testid="stElementContainer"]:has(.stForm),
+      [data-testid="stColumn"]:has(.banner) [data-testid="stElementContainer"]:has(.composer-mark) {
+        flex: 0 0 auto !important;
       }
       [data-testid="stColumn"]:has(.rail) {
         align-self: flex-start;
@@ -318,14 +348,18 @@ st.markdown(
         overflow-y: auto;
       }
       .thread {
-        max-height: calc(100vh - 470px);
-        min-height: 140px;
+        height: calc(100vh - 210px) !important;
+        max-height: calc(100vh - 210px) !important;
+        min-height: 420px !important;
         overflow-y: auto;
-        padding: 0.15rem 0.1rem 0.35rem;
+        overflow-x: hidden;
+        padding: 0.25rem 0.2rem 0.75rem;
+        scroll-behavior: smooth;
+        box-sizing: border-box;
       }
       .banner {
         display: flex; gap: 0.75rem; align-items: center;
-        margin: 0.45rem 0 0.8rem; padding: 0.85rem 1rem; border-radius: 16px;
+        margin: 0.35rem 0 0.45rem; padding: 0.7rem 0.9rem; border-radius: 16px;
         background: linear-gradient(90deg, #e4efe8 0%, #f6f1e8 78%);
       }
       .banner h2 { margin: 0; font-size: 1.25rem; }
@@ -384,7 +418,9 @@ st.markdown(
       [data-testid="stMetric"] {
         background: #faf7f2; border: 1px solid #e4ddd2; border-radius: 16px; padding: 0.7rem 0.85rem 0.2rem;
       }
-      [data-testid="stForm"] { border: none; padding: 0; }
+      [data-testid="stForm"] { border: none; padding: 0; margin: 0.15rem 0 0; }
+      [data-testid="stColumn"]:has(.banner) .stButton > button { min-height: 2.35rem; }
+      .composer-mark { height: 0; margin: 0; padding: 0; overflow: hidden; }
       [data-baseweb="input"] > div, [data-baseweb="select"] > div {
         background: #faf7f2 !important; border-color: #e0d8cc !important; border-radius: 12px !important;
       }
@@ -399,7 +435,7 @@ st.markdown(
         .stApp:has(.desk) .block-container { height: auto; overflow: visible; }
         [data-testid="stColumn"]:has(.banner),
         [data-testid="stColumn"]:has(.rail) { height: auto; max-height: none; min-width: 100% !important; overflow: visible; }
-        .thread { max-height: none; }
+        .thread { max-height: none; min-height: 220px; height: auto; }
         .bubble { max-width: 100%; }
       }
     </style>
@@ -648,7 +684,20 @@ def render_messages() -> None:
         inner = f"{body}{avatar}" if role == "user" else f"{avatar}{body}"
         when = f'<div class="stamp {role}">{stamp}</div>' if stamp else ""
         blocks.append(f'<div class="msg {role}">{inner}</div>{when}')
-    st.markdown(f'<div class="thread">{"".join(blocks)}</div>', unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="thread">{"".join(blocks)}<div id="thread-end"></div></div>',
+        unsafe_allow_html=True,
+    )
+    components.html(
+        """
+        <script>
+        const root = window.parent.document;
+        const thread = root.querySelector('.thread');
+        if (thread) { thread.scrollTop = thread.scrollHeight; }
+        </script>
+        """,
+        height=0,
+    )
 
 
 def quick_actions() -> None:
@@ -745,6 +794,7 @@ def support_page() -> None:
             render_messages()
         else:
             st.caption("Include an order ID such as ORD-1003.")
+            quick_actions()
         pending = latest.get("pending_action")
         if pending and pending.get("status") == "pending":
             with st.container(border=True):
@@ -756,7 +806,7 @@ def support_page() -> None:
                     decide(pending["id"], "approve")
                 if reject.button("Reject", use_container_width=True):
                     decide(pending["id"], "reject")
-        quick_actions()
+        st.markdown('<div class="composer-mark"></div>', unsafe_allow_html=True)
         with st.form("composer", clear_on_submit=True):
             field, action = st.columns([5, 1])
             typed = field.text_input("Message", placeholder="Type your message...", label_visibility="collapsed")
