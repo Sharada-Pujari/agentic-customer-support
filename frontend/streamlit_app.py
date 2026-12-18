@@ -331,7 +331,20 @@ st.markdown(
       [data-testid="stColumn"]:has(.banner) [data-testid="stElementContainer"]:has(.thread) {
         flex: 1 1 auto !important;
         min-height: 0 !important;
+        max-height: 100% !important;
         overflow: hidden !important;
+        display: flex !important;
+        flex-direction: column !important;
+      }
+      [data-testid="stColumn"]:has(.banner) [data-testid="stLayoutWrapper"]:has(.thread) > div,
+      [data-testid="stColumn"]:has(.banner) [data-testid="stElementContainer"]:has(.thread) > div,
+      [data-testid="stColumn"]:has(.banner) [data-testid="stElementContainer"]:has(.thread) [data-testid="stMarkdownContainer"] {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        height: 100% !important;
+        max-height: 100% !important;
+        display: flex !important;
+        flex-direction: column !important;
       }
       [data-testid="stColumn"]:has(.banner) [data-testid="stLayoutWrapper"]:has(.banner),
       [data-testid="stColumn"]:has(.banner) [data-testid="stLayoutWrapper"]:has(.stForm),
@@ -348,15 +361,17 @@ st.markdown(
         overflow-y: auto;
       }
       .thread {
-        height: calc(100vh - 210px) !important;
-        max-height: calc(100vh - 210px) !important;
-        min-height: 420px !important;
-        overflow-y: auto;
-        overflow-x: hidden;
-        padding: 0.25rem 0.2rem 0.75rem;
+        flex: 1 1 auto !important;
+        height: 100% !important;
+        max-height: 100% !important;
+        min-height: 0 !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        padding: 0.35rem 0.3rem 2rem;
         scroll-behavior: smooth;
         box-sizing: border-box;
       }
+      .thread-end { height: 1.25rem; flex: none; }
       .banner {
         display: flex; gap: 0.75rem; align-items: center;
         margin: 0.35rem 0 0.45rem; padding: 0.7rem 0.9rem; border-radius: 16px;
@@ -367,16 +382,16 @@ st.markdown(
       .online { display: flex; align-items: center; gap: 0.4rem; justify-content: flex-end; color: #5d6b78; font-size: 0.82rem; margin: 0 0.2rem 0.45rem; }
       .dot { width: 8px; height: 8px; border-radius: 99px; background: #22a35a; display: inline-block; }
 
-      .msg { display: flex; gap: 0.55rem; align-items: flex-end; margin: 0.35rem 0; }
+      .msg { display: flex; gap: 0.55rem; align-items: flex-end; margin: 0.45rem 0; }
       .msg.user { justify-content: flex-end; }
       .bubble {
-        max-width: min(78%, 520px); padding: 0.75rem 0.9rem; border-radius: 16px;
-        background: #f3eee6; color: #2c2824; font-size: 0.92rem; line-height: 1.45;
-        overflow-wrap: anywhere;
+        max-width: min(78%, 520px); padding: 0.85rem 0.95rem 1rem; border-radius: 16px;
+        background: #f3eee6; color: #2c2824; font-size: 0.92rem; line-height: 1.5;
+        overflow: visible; overflow-wrap: anywhere;
       }
       .msg.user .bubble { background: #e3eee6; border-radius: 16px 16px 6px 16px; }
       .msg.assistant .bubble { background: #f3eee6; border-radius: 16px 16px 16px 6px; }
-      .stamp { margin: 0 2.6rem 0.45rem; color: #9aa6b2; font-size: 0.72rem; }
+      .stamp { margin: 0.15rem 2.6rem 0.85rem; color: #9aa6b2; font-size: 0.72rem; }
       .stamp.user { text-align: right; }
 
       .panel-title { display: flex; align-items: center; gap: 0.45rem; margin: 0 0 0.75rem; font-weight: 700; color: #1b2430; }
@@ -435,7 +450,7 @@ st.markdown(
         .stApp:has(.desk) .block-container { height: auto; overflow: visible; }
         [data-testid="stColumn"]:has(.banner),
         [data-testid="stColumn"]:has(.rail) { height: auto; max-height: none; min-width: 100% !important; overflow: visible; }
-        .thread { max-height: none; min-height: 220px; height: auto; }
+        .thread { max-height: none; min-height: 220px; height: auto !important; }
         .bubble { max-width: 100%; }
       }
     </style>
@@ -685,15 +700,24 @@ def render_messages() -> None:
         when = f'<div class="stamp {role}">{stamp}</div>' if stamp else ""
         blocks.append(f'<div class="msg {role}">{inner}</div>{when}')
     st.markdown(
-        f'<div class="thread">{"".join(blocks)}<div id="thread-end"></div></div>',
+        f'<div class="thread">{"".join(blocks)}<div class="thread-end" id="thread-end"></div></div>',
         unsafe_allow_html=True,
     )
     components.html(
         """
         <script>
         const root = window.parent.document;
-        const thread = root.querySelector('.thread');
-        if (thread) { thread.scrollTop = thread.scrollHeight; }
+        const scrollThread = () => {
+          const thread = root.querySelector('.thread');
+          if (!thread) return;
+          thread.scrollTop = thread.scrollHeight;
+        };
+        scrollThread();
+        requestAnimationFrame(() => {
+          scrollThread();
+          setTimeout(scrollThread, 80);
+          setTimeout(scrollThread, 250);
+        });
         </script>
         """,
         height=0,
