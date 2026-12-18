@@ -329,25 +329,22 @@ st.markdown(
       }
       [data-testid="stColumn"]:has(.banner) [data-testid="stLayoutWrapper"]:has(.thread),
       [data-testid="stColumn"]:has(.banner) [data-testid="stElementContainer"]:has(.thread) {
-        flex: 1 1 auto !important;
+        flex: 1 1 0 !important;
         min-height: 0 !important;
-        max-height: 100% !important;
-        overflow: hidden !important;
+        max-height: none !important;
+        overflow: visible !important;
         display: flex !important;
         flex-direction: column !important;
-        position: relative !important;
       }
       [data-testid="stColumn"]:has(.banner) [data-testid="stLayoutWrapper"]:has(.thread) > div,
       [data-testid="stColumn"]:has(.banner) [data-testid="stElementContainer"]:has(.thread) > div,
       [data-testid="stColumn"]:has(.banner) [data-testid="stElementContainer"]:has(.thread) [data-testid="stMarkdownContainer"] {
         flex: 1 1 auto !important;
         min-height: 0 !important;
-        height: 100% !important;
-        max-height: 100% !important;
-        display: flex !important;
-        flex-direction: column !important;
-        position: relative !important;
-        overflow: hidden !important;
+        height: auto !important;
+        max-height: none !important;
+        display: block !important;
+        overflow: visible !important;
       }
       [data-testid="stColumn"]:has(.banner) [data-testid="stLayoutWrapper"]:has(.banner),
       [data-testid="stColumn"]:has(.banner) [data-testid="stLayoutWrapper"]:has(.stForm),
@@ -364,21 +361,16 @@ st.markdown(
         overflow-y: auto;
       }
       .thread {
-        position: absolute !important;
-        inset: 0 !important;
-        flex: none !important;
         width: 100% !important;
-        height: auto !important;
-        max-height: none !important;
-        min-height: 0 !important;
+        min-height: 220px !important;
         overflow-y: auto !important;
         overflow-x: hidden !important;
-        padding: 0.35rem 0.3rem 4.5rem;
+        padding: 0.35rem 0.3rem 3rem;
         scroll-behavior: smooth;
         box-sizing: border-box;
         -webkit-overflow-scrolling: touch;
       }
-      .thread-end { height: 2.75rem; flex: none; width: 100%; pointer-events: none; }
+      .thread-end { height: 1.75rem; width: 100%; pointer-events: none; }
       .banner {
         display: flex; gap: 0.75rem; align-items: center;
         margin: 0.35rem 0 0.45rem; padding: 0.7rem 0.9rem; border-radius: 16px;
@@ -461,14 +453,7 @@ st.markdown(
         .stApp:has(.desk) .block-container { height: auto; overflow: visible; }
         [data-testid="stColumn"]:has(.banner),
         [data-testid="stColumn"]:has(.rail) { height: auto; max-height: none; min-width: 100% !important; overflow: visible; }
-        .thread {
-          position: relative !important;
-          inset: auto !important;
-          max-height: none;
-          min-height: 220px;
-          height: auto !important;
-          padding-bottom: 3rem;
-        }
+        .thread { max-height: none !important; height: auto !important; min-height: 220px !important; }
         .bubble { max-width: 100%; }
       }
     </style>
@@ -725,15 +710,37 @@ def render_messages() -> None:
         """
         <script>
         const root = window.parent.document;
+        const fitThread = () => {
+          const thread = root.querySelector('.thread');
+          if (!thread) return;
+          if (root.defaultView && root.defaultView.innerWidth <= 760) {
+            thread.style.height = 'auto';
+            thread.style.maxHeight = 'none';
+            return;
+          }
+          const form = root.querySelector('[data-testid="stColumn"]:has(.banner) form')
+            || root.querySelector('[data-testid="stColumn"]:has(.banner) [data-testid="stForm"]');
+          const column = thread.closest('[data-testid="stColumn"]');
+          if (!form || !column) return;
+          const top = thread.getBoundingClientRect().top;
+          const bottom = Math.min(
+            form.getBoundingClientRect().top,
+            column.getBoundingClientRect().bottom - 8
+          );
+          const height = Math.max(220, Math.floor(bottom - top - 10));
+          thread.style.height = height + 'px';
+          thread.style.maxHeight = height + 'px';
+        };
         const scrollThread = () => {
           const thread = root.querySelector('.thread');
           if (!thread) return;
+          fitThread();
           const end = thread.querySelector('.thread-end') || thread.lastElementChild;
-          thread.scrollTop = thread.scrollHeight + 64;
+          thread.scrollTop = thread.scrollHeight;
           if (end && end.scrollIntoView) {
-            end.scrollIntoView({ block: 'end', inline: 'nearest' });
+            end.scrollIntoView({ block: 'nearest', inline: 'nearest' });
           }
-          thread.scrollTop = thread.scrollHeight + 64;
+          thread.scrollTop = thread.scrollHeight;
         };
         scrollThread();
         requestAnimationFrame(() => {
@@ -742,6 +749,13 @@ def render_messages() -> None:
           setTimeout(scrollThread, 250);
           setTimeout(scrollThread, 600);
         });
+        if (!root.__threadFitBound) {
+          root.__threadFitBound = true;
+          root.defaultView.addEventListener('resize', () => {
+            fitThread();
+            scrollThread();
+          });
+        }
         </script>
         """,
         height=0,
